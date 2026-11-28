@@ -444,3 +444,7 @@ def test_update_sections_commits_only_touched_files(tmp_path):
     assert len(commit_calls) == 1
     assert "teaching" in commit_calls[0].args[3]
     assert "Root" in commit_calls[0].args[3]
+
+
+def test_ci_canary_must_fail():
+    assert False, "canary: CI must catch this"
