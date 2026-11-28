@@ -49,7 +49,7 @@ packaging==26.2
     # via pytest
 pdfminer-six==20260107
     # via pdfplumber
-pdfplumber==0.11.10
+pdfplumber==0.11.11
     # via -r requirements.in
 pillow==13.0.0
     # via
@@ -69,7 +69,7 @@ pynacl==1.6.2
     # via -r requirements.in
 pypdf==7.1.1
     # via -r requirements.in
-pypdfium2==5.11.0
+pypdfium2==5.15.2
     # via pdfplumber
 pytest==9.2.0
     # via -r requirements.in
