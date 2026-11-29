@@ -1,0 +1,26 @@
+name: Production smoke test
+
+# Manual only: makes real LLM calls against the deployed Worker.
+on:
+  workflow_dispatch:
+    inputs:
+      slug:
+        description: 'Wiki slug used for deep_dive/teach checks'
+        default: 'bandido-2016'
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Run smoke test
+        working-directory: worker
+        env:
+          SMOKE_SLUG: ${{ inputs.slug }}
+        run: npm run smoke

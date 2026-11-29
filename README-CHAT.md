@@ -344,6 +344,17 @@ All CORS-scoped to `https://bgg.cardila.com` and `http://localhost*`
 | `statusForToolCalls.test.js` | Mapping tool calls to status labels (`searching`/`details`/`forum`). |
 | `sseHelpers.js` | Shared helpers to fake SSE responses in tests. |
 
+### 2.9 Production smoke test
+
+`worker/scripts/smoke.mjs` (`npm run smoke` from `worker/`) tests the **deployed** Worker at
+`https://bgg.cardila.com` (unit tests above use stubs and never touch production). Checks:
+`/api/health`; wiki content present in KV via `/api/debug/context` (`has_wiki`, `rules`, `teaching`);
+and real answers from `discovery`, `deep_dive` and `teach` (each must end in `[DONE]`, with no SSE
+errors or `DSML` leaks). Env overrides: `BASE_URL`, `SMOKE_SLUG` (default `bandido-2016`; must exist in `mybgg-wiki/games/`).
+
+Manual only — it makes real LLM calls. Run it after every `wrangler deploy` (§6.5), or via the
+`smoke.yml` workflow (`gh workflow run smoke.yml -R chardila/mybgg`). Not covered: voice transcription, multi-turn chats.
+
 ---
 
 ## 3. Content pipeline: `scripts/compiler/`
@@ -662,6 +673,7 @@ Run hourly by `.github/workflows/index.yml` (§5.1) and manually for local devel
 | `import-game.yml` | Manual (`workflow_dispatch`, inputs: `bgg_id`, `pdf_url`, `edition`, `name`, `base_game_bgg_id`, `status`) | Checks out both `mybgg` and `mybgg-wiki` (via the `WIKI_DEPLOY_KEY` SSH deploy key), then runs `scripts/compiler/add_game.py` — imports **one** game into the wiki. |
 | `bulk-import-games.yml` | Manual (`workflow_dispatch`, inputs: `csv_path` default `coleccion_cardila_bgg_rules_full.csv`, `status`, `limit`, `only`) | Same two-repo checkout, then `scripts/compiler/bulk_import.py` — imports every not-yet-imported row from the CSV, with a Markdown summary written to the Actions run summary. |
 | `pages.yml` | Push to `master` + manual | Deploys the static site (this whole repo, path `.`) to GitHub Pages. **Does not touch the Cloudflare Worker** — see the deployment note in §6.5. |
+| `smoke.yml` | Manual (`workflow_dispatch`, input: `slug`) | Runs `worker/scripts/smoke.mjs` against production — see §2.9. |
 | `keepalive.yml` | Cron every ~2 months (Jan/Mar/May/Jul/Sep/Nov) + manual | An empty commit, purely to keep the repository "active" for GitHub's scheduled-workflow-disabling policy (GitHub disables cron workflows on repos with no activity for 60 days). Unrelated to chat/content, listed here for completeness. |
 
 Secrets referenced across these workflows: `GAMECACHE_BGG_TOKEN` (BGG API auth),
