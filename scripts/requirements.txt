@@ -67,7 +67,7 @@ pygments==2.20.0
     # via pytest
 pynacl==1.6.2
     # via -r requirements.in
-pypdf==7.1.1
+pypdf==7.2.0
     # via -r requirements.in
 pypdfium2==5.15.2
     # via pdfplumber
