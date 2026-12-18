@@ -22,7 +22,7 @@ charset-normalizer==3.4.7
     # via
     #   pdfminer-six
     #   requests
-cryptography==50.0.2
+cryptography==51.0.1
     # via
     #   -r requirements.in
     #   pdfminer-six
