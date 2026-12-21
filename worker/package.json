@@ -10,7 +10,7 @@
   },
   "devDependencies": {
     "vitest": "^5.1.2",
-    "wrangler": "4.173.1"
+    "wrangler": "4.176.0"
   },
   "dependencies": {
     "fast-xml-parser": "^5.12.1"
