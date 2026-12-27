@@ -26,7 +26,7 @@ const WEIGHT_LABELS = {
   'Heavy': 'Muy exigente'
 };
 const TIME_LABELS = {
-  '< 30min': '< 30 min',
+  '< 30min': '≤ 30 min',
   '30min - 1h': '30-60 min',
   '1-2h': '1-2 h',
   '2-3h': '2-3 h',
@@ -291,9 +291,9 @@ function initializeQuickFilters() {
       updateUIFromState(getFiltersFromUI());
     });
   });
-  document.querySelectorAll('.chip[data-time]').forEach(chip => {
+  document.querySelectorAll('.chip[data-filter]').forEach(chip => {
     chip.addEventListener('click', () => {
-      const box = document.querySelector(`input[name="playing_time"][value="${CSS.escape(chip.dataset.time)}"]`);
+      const box = document.querySelector(`input[name="${chip.dataset.filter}"][value="${CSS.escape(chip.dataset.value)}"]`);
       if (!box) return;
       box.checked = !box.checked;
       onFilterChange();
@@ -367,6 +367,7 @@ function setupFilters() {
   setupMinAgeFilter();
   setupPreviousPlayersFilter();
   setupNumPlaysFilter();
+  setupWishlistFilter();
   setupClearAllButton();
 
   // Ensure player sub-options are hidden initially
@@ -611,7 +612,7 @@ function setupMinAgeFilter() {
     min: 0,
     max: 12
   }, {
-    label: '< 15 years',
+    label: 'Menos de 15 años',
     min: 0,
     max: 14
   }, {
@@ -634,20 +635,22 @@ function setupMinAgeFilter() {
   createRefinementFilter('facet-min-age', 'Edad mínima', items, 'min_age', true);
 }
 
-function setupPreviousPlayersFilter() {
-  const playerCounts = {};
-  allGames.forEach(game => {
+// Guests from a single game night would bury the people who actually play here.
+function frequentPlayers(games, minGames = 5) {
+  const counts = {};
+  games.forEach(game => {
     game.previous_players.forEach(player => {
-      playerCounts[player] = (playerCounts[player] || 0) + 1;
+      counts[player] = (counts[player] || 0) + 1;
     });
   });
+  return Object.entries(counts)
+    .filter(([, count]) => count >= minGames)
+    .sort(([a, countA], [b, countB]) => countB - countA || a.localeCompare(b));
+}
 
-  const sortedPlayers = Object.keys(playerCounts).sort();
-  const items = sortedPlayers.map(player => ({
-    label: player,
-    value: player,
-    count: playerCounts[player]
-  }));
+function setupPreviousPlayersFilter() {
+  const items = frequentPlayers(allGames)
+    .map(([player, count]) => ({ label: player, value: player, count }));
 
   // Only create the filter if there are previous players
   if (items.length > 0) {
@@ -659,6 +662,16 @@ function setupPreviousPlayersFilter() {
       container.style.display = 'none';
     }
   }
+}
+
+function setupWishlistFilter() {
+  const count = allGames.filter(game => game.tags.includes('wanttoplay')).length;
+  if (!count) {
+    document.getElementById('facet-tags').style.display = 'none';
+    document.querySelector('.chip[data-filter="tags"]').hidden = true;
+    return;
+  }
+  createRefinementFilter('facet-tags', 'Pendientes', [{ label: 'Quiero jugar', value: 'wanttoplay', count }], 'tags');
 }
 
 function setupNumPlaysFilter() {
@@ -697,6 +710,27 @@ function setupNumPlaysFilter() {
   });
 
   createRefinementFilter('facet-numplays', 'Partidas jugadas', items, 'numplays', true);
+}
+
+function matchesOption(label, term) {
+  const fold = text => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+  return fold(label).includes(fold(term.trim()));
+}
+
+function addOptionSearch(content, title) {
+  const search = createElement('input', {
+    type: 'search',
+    className: 'option-search',
+    placeholder: 'Buscar en la lista…',
+    'aria-label': `Buscar en ${title}`
+  });
+  search.addEventListener('input', () => {
+    content.querySelectorAll('.filter-item').forEach(item => {
+      const label = item.querySelector('.filter-label').textContent;
+      item.classList.toggle('no-match', !matchesOption(label, search.value));
+    });
+  });
+  content.prepend(search);
 }
 
 function createRefinementFilter(facetId, title, items, attributeName, isRadio = false) {
@@ -749,6 +783,9 @@ function createRefinementFilter(facetId, title, items, attributeName, isRadio = 
   details.id = facetId;
   clone.querySelector('.filter-title').textContent = title;
   clone.querySelector('.filter-dropdown-content').innerHTML = filterItemsHtml;
+  if (!isRadio && items.length > 15) {
+    addOptionSearch(details.querySelector('.filter-dropdown-content'), title);
+  }
   container.replaceWith(clone);
 
   const newContainer = document.getElementById(facetId);
@@ -757,7 +794,7 @@ function createRefinementFilter(facetId, title, items, attributeName, isRadio = 
       newContainer.open = false;
     }
     newContainer.addEventListener('change', (event) => {
-      if (event.target.tagName === 'INPUT') {
+      if (event.target.tagName === 'INPUT' && event.target.type !== 'search') {
         if (attributeName === 'players') {
           const selectedValue = event.target.value;
           const allPlayerLabels = newContainer.querySelectorAll('label.filter-item[data-level]');
@@ -805,6 +842,7 @@ function updateClearButtonVisibility(filters) {
     filters.selectedCategories?.length,
     filters.selectedMechanics?.length,
     filters.selectedPreviousPlayers?.length,
+    filters.selectedTags?.length,
     filters.selectedMinAge,
     filters.selectedNumPlays
   ].filter(Boolean).length;
@@ -818,8 +856,13 @@ function updateClearButtonVisibility(filters) {
   document.querySelectorAll('.chip[data-players]').forEach(chip => {
     chip.setAttribute('aria-pressed', String(chip.dataset.players === players));
   });
-  document.querySelectorAll('.chip[data-time]').forEach(chip => {
-    chip.setAttribute('aria-pressed', String(!!filters.selectedPlayingTime?.includes(chip.dataset.time)));
+  const chipSelections = {
+    playing_time: filters.selectedPlayingTime,
+    mechanics: filters.selectedMechanics,
+    tags: filters.selectedTags
+  };
+  document.querySelectorAll('.chip[data-filter]').forEach(chip => {
+    chip.setAttribute('aria-pressed', String(!!chipSelections[chip.dataset.filter]?.includes(chip.dataset.value)));
   });
 }
 
@@ -894,6 +937,8 @@ function updateFilterActiveStates(filters) {
     }
   }
 
+  document.getElementById('facet-tags')?.classList.toggle('filter-active', !!filters.selectedTags?.length);
+
   // Update number of plays filter
   const numPlaysFilter = document.getElementById('facet-numplays');
   if (numPlaysFilter) {
@@ -918,6 +963,7 @@ function getFiltersFromURL() {
     selectedWeight: params.get('weight')?.split(',').filter(Boolean) || [],
     selectedPlayingTime: params.get('playing_time')?.split(',').filter(Boolean) || [],
     selectedPreviousPlayers: params.get('previous_players')?.split(',').filter(Boolean) || [],
+    selectedTags: params.get('tags')?.split(',').filter(Boolean) || [],
     selectedMinAge: minAgeParam ? { min: Number(minAgeParam.split('-')[0]), max: Number(minAgeParam.split('-')[1]) } : null,
     selectedNumPlays: numPlaysParam ? { min: Number(numPlaysParam.split('-')[0]), max: Number(numPlaysParam.split('-')[1]) } : null,
     sortBy: params.get('sort') || 'name',
@@ -933,6 +979,7 @@ function getFiltersFromUI() {
   const selectedWeight = getSelectedValues('weight');
   const selectedPlayingTime = getSelectedValues('playing_time');
   const selectedPreviousPlayers = getSelectedValues('previous_players');
+  const selectedTags = getSelectedValues('tags');
   const selectedMinAge = getSelectedRange('min_age');
   const selectedNumPlays = getSelectedRange('numplays');
   const sortBy = document.getElementById('sort-select')?.value || 'name';
@@ -945,6 +992,7 @@ function getFiltersFromUI() {
     selectedWeight,
     selectedPlayingTime,
     selectedPreviousPlayers,
+    selectedTags,
     selectedMinAge,
     selectedNumPlays,
     sortBy,
@@ -962,6 +1010,7 @@ function updateURLWithFilters(filters) {
   if (filters.selectedWeight?.length) params.set('weight', filters.selectedWeight.join(','));
   if (filters.selectedPlayingTime?.length) params.set('playing_time', filters.selectedPlayingTime.join(','));
   if (filters.selectedPreviousPlayers?.length) params.set('previous_players', filters.selectedPreviousPlayers.join(','));
+  if (filters.selectedTags?.length) params.set('tags', filters.selectedTags.join(','));
   if (filters.selectedMinAge) params.set('min_age', `${filters.selectedMinAge.min}-${filters.selectedMinAge.max}`);
   if (filters.selectedNumPlays) params.set('numplays', `${filters.selectedNumPlays.min}-${filters.selectedNumPlays.max}`);
   if (filters.sortBy && filters.sortBy !== 'name') params.set('sort', filters.sortBy);
@@ -982,6 +1031,7 @@ function updateUIFromState(state) {
     'weight': state.selectedWeight,
     'playing_time': state.selectedPlayingTime,
     'previous_players': state.selectedPreviousPlayers,
+    'tags': state.selectedTags,
   };
 
   for (const name in checkboxFilters) {
@@ -1075,13 +1125,16 @@ function filterGames(gamesToFilter, filters) {
     selectedWeight,
     selectedPlayingTime,
     selectedPreviousPlayers,
+    selectedTags,
     selectedMinAge,
     selectedNumPlays
   } = filters;
 
+  const needle = (query || '').toLowerCase().trim();
+
   return gamesToFilter.filter(game => {
-    if (query && !game.name.toLowerCase().includes(query) &&
-      !game.description.toLowerCase().includes(query)) {
+    if (needle && !game.name.toLowerCase().includes(needle) &&
+      !game.description.toLowerCase().includes(needle)) {
       return false;
     }
 
@@ -1134,6 +1187,10 @@ function filterGames(gamesToFilter, filters) {
 
     if (selectedPreviousPlayers.length > 0 &&
       !selectedPreviousPlayers.some(player => game.previous_players.includes(player))) {
+      return false;
+    }
+
+    if (selectedTags?.length && !selectedTags.some(tag => game.tags.includes(tag))) {
       return false;
     }
 
@@ -1309,6 +1366,14 @@ function updateAllFilterCounts(filters) {
     });
   });
   updateCountsInDOM('facet-previous-players', prevPlayerCounts);
+
+  const tagCounts = {};
+  filterGames(allGames, { ...filters, selectedTags: [] }).forEach(game => {
+    game.tags.forEach(tag => {
+      tagCounts[tag] = (tagCounts[tag] || 0) + 1;
+    });
+  });
+  updateCountsInDOM('facet-tags', tagCounts);
 
   const numPlaysFilters = {
     ...filters,

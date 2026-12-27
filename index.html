@@ -12,7 +12,7 @@
   <link rel="stylesheet"
     href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,600..800&display=swap">
   <link rel="stylesheet" href="theme.css?v=2">
-  <link rel="stylesheet" href="style.css?v=2">
+  <link rel="stylesheet" href="style.css?v=3">
   <script src="https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/sql-wasm.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/fflate@0.8.2/umd/index.js"></script>
 </head>
@@ -41,9 +41,14 @@
       </div>
       <div class="quick-group" role="group" aria-labelledby="quick-time-label">
         <span class="quick-label" id="quick-time-label">Tenemos</span>
-        <button type="button" class="chip" data-time="< 30min">&lt; 30 min</button>
-        <button type="button" class="chip" data-time="30min - 1h">30-60 min</button>
-        <button type="button" class="chip" data-time="1-2h">1-2 h</button>
+        <button type="button" class="chip" data-filter="playing_time" data-value="< 30min">≤ 30 min</button>
+        <button type="button" class="chip" data-filter="playing_time" data-value="30min - 1h">30-60 min</button>
+        <button type="button" class="chip" data-filter="playing_time" data-value="1-2h">1-2 h</button>
+      </div>
+      <div class="quick-group" role="group" aria-labelledby="quick-extra-label">
+        <span class="quick-label" id="quick-extra-label">Que sea</span>
+        <button type="button" class="chip" data-filter="mechanics" data-value="Cooperative Game">Cooperativo</button>
+        <button type="button" class="chip" data-filter="tags" data-value="wanttoplay">Quiero jugar</button>
       </div>
     </div>
   </header>
@@ -80,6 +85,7 @@
       <div id="facet-min-age"></div>
       <div id="facet-previous-players"></div>
       <div id="facet-numplays"></div>
+      <div id="facet-tags"></div>
     </aside>
     <div class="filter-foot">
       <div class="clear-all" id="clear-all"></div>
@@ -157,7 +163,7 @@
     <div class="game-grid"></div>
   </template>
 
-  <script src="app-sqlite.js?v=2"></script>
+  <script src="app-sqlite.js?v=3"></script>
 </body>
 
 </html>

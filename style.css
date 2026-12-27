@@ -35,7 +35,7 @@
   font-size: 0.8rem;
 }
 
-.quick { grid-area: quick; display: flex; gap: 8px 28px; overflow-x: auto; scrollbar-width: none; padding: 2px; }
+.quick { grid-area: quick; display: flex; flex-wrap: wrap; gap: 8px 28px; overflow-x: auto; scrollbar-width: none; padding: 2px; }
 .quick-group { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .quick-label { color: var(--muted); font-size: 0.95rem; margin-right: 4px; }
 .chip {
@@ -163,6 +163,8 @@ a.tag-chip { text-decoration: underline; }
 .filter-item[data-level] { padding-left: 46px; }
 .filter-item-main { display: flex; align-items: center; gap: 10px; }
 .filter-item input { width: 18px; height: 18px; margin: 0; flex-shrink: 0; }
+.filter-item.no-match { display: none !important; } /* beats the inline display set by the counts */
+.option-search { margin: 0 20px 8px; min-height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; }
 .facet-count { color: var(--muted); font-size: 0.85rem; }
 .filter-foot { display: grid; grid-template-columns: auto 1fr; gap: 10px; padding: 12px 20px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
 
@@ -178,7 +180,7 @@ a.tag-chip { text-decoration: underline; }
   .brand { font-size: 1.05rem; gap: 6px; }
   .brand svg { width: 24px; height: 24px; }
   .actions .btn { padding: 0 11px; }
-  .quick { flex-direction: column; overflow-x: auto; }
+  .quick { flex-direction: column; flex-wrap: nowrap; overflow-x: auto; }
   .quick-label { min-width: 62px; }
   .chip { min-width: 40px; padding: 0 10px; }
   .statusbar { flex-wrap: nowrap; }

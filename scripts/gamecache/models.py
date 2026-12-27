@@ -52,7 +52,7 @@ class BoardGame:
             240: '3-4h',
         }
         for playing_time_max, playing_time in playing_time_mapping.items():
-            if playing_time_max > int(game_data["playing_time"]):
+            if playing_time_max >= int(game_data["playing_time"]):
                 return playing_time
 
         return '> 4h'
