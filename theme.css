@@ -1,0 +1,67 @@
+/* Shared tokens for the catalog and the chat. */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#eceff1, #12161a);
+  --surface: light-dark(#ffffff, #1c2228);
+  --ink: light-dark(#17202a, #eaeef1);
+  --muted: light-dark(#4f5b66, #a3aeb9);
+  --line: light-dark(#d3d9de, #303942);
+  --ledge: light-dark(#b9c1c8, #39434d);
+  --red: light-dark(#b3261e, #ff8a80);
+  --red-fill: #b3261e;
+  --red-soft: light-dark(#fbe9e7, #3a2422);
+  --mark: light-dark(#ffe08a, #6b5200);
+
+  --font: "Atkinson Hyperlegible", system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque", var(--font);
+  --radius: 10px;
+  accent-color: var(--red-fill);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 16px/1.45 var(--font);
+}
+
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+:focus-visible { outline: 3px solid var(--red); outline-offset: 2px; }
+[hidden] { display: none !important; }
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  text-decoration: none;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.btn:hover { border-color: var(--muted); }
+.btn-primary { background: var(--red-fill); border-color: var(--red-fill); color: #fff; font-weight: 700; }
+.btn-primary:hover { background: #941e18; border-color: #941e18; }
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}

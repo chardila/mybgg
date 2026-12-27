@@ -3,234 +3,96 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Chat — My Board Games</title>
+  <title>Preguntar — Nuestra ludoteca</title>
+  <meta name="color-scheme" content="light dark">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,600..800&display=swap">
+  <link rel="stylesheet" href="theme.css">
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+    .column { width: 100%; max-width: 760px; margin-inline: auto; }
 
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-      background: #f5f5f5;
-      color: #222;
-      display: flex;
-      flex-direction: column;
-      height: 100vh;
-    }
+    header { flex-shrink: 0; background: var(--surface); border-bottom: 1px solid var(--line); }
+    header .column { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: center; padding: 8px 16px; }
+    header a { color: var(--red); display: inline-flex; align-items: center; min-height: 36px; }
+    .mode-bar { grid-column: 1; margin: 0; font: 800 1.15rem/1.2 var(--font-display); }
+    .lang-toggle { grid-column: 2; grid-row: 1 / span 2; display: flex; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+    .lang-toggle button { min-width: 44px; min-height: 40px; border: 0; background: transparent; }
+    .lang-toggle button.active { background: var(--ink); color: var(--surface); font-weight: 700; }
 
-    header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 12px 16px;
-      background: #1a1a2e;
-      color: #fff;
-      flex-shrink: 0;
-    }
+    .chat-container { flex: 1; overflow-y: auto; }
+    .chat-container, .input-bar, .game-selector-bar { padding-inline: max(16px, (100% - 728px) / 2); }
+    .chat-container { padding-block: 20px; display: flex; flex-direction: column; gap: 14px; }
 
-    header a { color: #aac; text-decoration: none; font-size: 14px; }
-    header a:hover { color: #fff; }
-    header h1 { font-size: 18px; font-weight: 600; }
+    .message { max-width: 88%; line-height: 1.55; overflow-wrap: anywhere; }
+    .message.user, .message.assistant, .message.error { padding: 10px 14px; border-radius: 16px; }
+    .message.user { align-self: flex-end; background: var(--ink); color: var(--surface); border-bottom-right-radius: 4px; }
+    .message.assistant { align-self: flex-start; background: var(--surface); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+    .message.error { align-self: flex-start; background: var(--red-soft); border: 1px solid var(--red); }
 
-    .lang-toggle { display: flex; gap: 4px; }
-    .lang-toggle button {
-      background: transparent;
-      border: 1px solid #555;
-      color: #aac;
-      padding: 4px 10px;
-      border-radius: 4px;
-      cursor: pointer;
-      font-size: 13px;
-    }
-    .lang-toggle button.active {
-      background: #4a4a8a;
-      border-color: #4a4a8a;
-      color: #fff;
-    }
-
-    .mode-bar {
-      padding: 8px 16px;
-      background: #e8e8f0;
-      font-size: 13px;
-      color: #555;
-      border-bottom: 1px solid #ddd;
-      flex-shrink: 0;
-    }
-
-    .chat-container {
-      flex: 1;
-      overflow-y: auto;
-      padding: 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-
-    .message {
-      max-width: 80%;
-      padding: 10px 14px;
-      border-radius: 12px;
-      line-height: 1.5;
-      font-size: 15px;
-    }
-    .message.user {
-      align-self: flex-end;
-      background: #4a4a8a;
-      color: #fff;
-    }
-    .message.assistant {
-      align-self: flex-start;
-      background: #fff;
-      border: 1px solid #ddd;
-    }
-    .message.error {
-      align-self: flex-start;
-      background: #fee;
-      border: 1px solid #fcc;
-      color: #900;
-    }
-
-    .message h1, .message h2, .message h3 {
-      font-size: 15px;
-      font-weight: 700;
-      margin-bottom: 4px;
-      margin-top: 8px;
-    }
-    .message ul { padding-left: 20px; margin: 4px 0; }
-    .message li { margin: 2px 0; }
-    .message code {
-      background: #f0f0f0;
-      padding: 1px 4px;
-      border-radius: 3px;
-      font-family: monospace;
-      font-size: 13px;
-    }
-    .message.user code { background: rgba(255,255,255,0.2); }
-
+    .message h1, .message h2, .message h3 { font: 800 1.05rem var(--font-display); margin: 10px 0 4px; }
+    .message p { margin: 6px 0; }
+    .message > :first-child { margin-top: 0; }
+    .message > :last-child { margin-bottom: 0; }
+    .message ul { padding-left: 20px; margin: 6px 0; }
+    .message li { margin: 3px 0; }
+    .message code { background: var(--bg); padding: 1px 4px; border-radius: 4px; font-size: 0.9em; }
+    .message.user code { color: var(--ink); }
     .message .table-wrap { overflow-x: auto; margin: 8px 0; }
-    .message table { border-collapse: collapse; width: 100%; font-size: 14px; }
-    .message th, .message td {
-      border: 1px solid #ddd;
-      padding: 6px 10px;
-      text-align: left;
-    }
-    .message th { background: #f0f0f8; font-weight: 600; }
-    .message tr:nth-child(even) td { background: #f9f9f9; }
+    .message table { border-collapse: collapse; width: 100%; font-size: 0.95rem; }
+    .message th, .message td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; }
+    .message th { background: var(--bg); }
+
+    .suggestions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .suggestions .btn { white-space: normal; text-align: left; border-radius: 22px; }
 
     .cursor { display: inline-block; animation: blink 0.8s step-end infinite; }
     @keyframes blink { 50% { opacity: 0; } }
+    .status-label { color: var(--muted); font-style: italic; }
+    .stall-note { color: var(--muted); font-size: 0.85rem; margin-top: 4px; font-style: italic; }
 
-    .status-label { color: #777; font-style: italic; }
-    .stall-note { color: #999; font-size: 13px; margin-top: 4px; font-style: italic; }
+    .game-selector-bar { padding-block: 8px; background: var(--surface); border-top: 1px solid var(--line); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex-shrink: 0; }
+    .game-selector-bar select { flex: 1; min-width: 180px; min-height: 44px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); padding: 0 10px; }
+    #expansion-checkboxes { flex-basis: 100%; order: 3; max-height: 28dvh; overflow-y: auto; }
+    .expansion-checkbox { display: flex; align-items: center; gap: 8px; min-height: 36px; }
+    #btn-reset-discovery { background: none; border: 0; color: var(--red); text-decoration: underline; min-height: 40px; }
 
-    .game-selector-bar {
-      padding: 10px 16px;
-      background: #fff;
-      border-top: 1px solid #ddd;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-shrink: 0;
-      flex-wrap: wrap;
-    }
-    .game-selector-bar label { font-size: 13px; color: #555; white-space: nowrap; }
-    .game-selector-bar select {
-      flex: 1;
-      min-width: 150px;
-      padding: 6px 8px;
-      border: 1px solid #ccc;
-      border-radius: 6px;
-      font-size: 14px;
-    }
-    #btn-reset-discovery {
-      background: none;
-      border: none;
-      color: #4a4a8a;
-      font-size: 13px;
-      cursor: pointer;
-      text-decoration: underline;
-      white-space: nowrap;
-    }
+    .input-bar { display: flex; align-items: flex-end; gap: 8px; padding-block: 8px calc(10px + env(safe-area-inset-bottom)); background: var(--surface); flex-shrink: 0; }
+    #message-input { flex: 1; min-width: 0; min-height: 44px; max-height: 35dvh; field-sizing: content; padding: 9px 14px; border: 1px solid var(--line); border-radius: 22px; background: var(--bg); resize: none; }
+    #send-btn { border-radius: 22px; }
 
-    .input-bar {
-      display: flex;
-      gap: 8px;
-      padding: 10px 16px;
-      background: #fff;
-      border-top: 1px solid #ddd;
-      flex-shrink: 0;
-    }
-    #message-input {
-      flex: 1;
-      padding: 8px 12px;
-      border: 1px solid #ccc;
-      border-radius: 8px;
-      font-size: 15px;
-      resize: none;
-      height: 42px;
-      font-family: inherit;
-    }
-    #message-input:focus { outline: none; border-color: #4a4a8a; }
-    #send-btn {
-      padding: 8px 18px;
-      background: #4a4a8a;
-      color: #fff;
-      border: none;
-      border-radius: 8px;
-      font-size: 15px;
-      cursor: pointer;
-    }
-    #send-btn:disabled { background: #aaa; cursor: not-allowed; }
-
-    #mic-btn {
-      padding: 8px 14px;
-      background: #fff;
-      color: #4a4a8a;
-      border: 1px solid #4a4a8a;
-      border-radius: 8px;
-      font-size: 18px;
-      cursor: pointer;
-      user-select: none;
-      -webkit-user-select: none;
-      -webkit-touch-callout: none;
-      touch-action: none;
-    }
-    #mic-btn[hidden] { display: none; }
-    #mic-btn:disabled { color: #aaa; border-color: #ccc; cursor: not-allowed; }
-    #mic-btn[data-state="recording"] { background: #c0392b; border-color: #c0392b; color: #fff; }
-    #mic-btn[data-state="transcribing"] { background: #eee; color: #777; }
-    .voice-note {
-      padding: 6px 16px;
-      background: #fff8e1;
-      border-top: 1px solid #ecd9a0;
-      color: #6b5a1a;
-      font-size: 13px;
-      flex-shrink: 0;
-    }
-    .voice-note[hidden] { display: none; }
+    #mic-btn { width: 44px; height: 44px; flex-shrink: 0; border: 1px solid var(--line); border-radius: 22px; background: var(--surface); font-size: 1.15rem; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
+    #mic-btn:disabled { opacity: 0.4; }
+    #mic-btn[data-state="recording"] { background: var(--red-fill); border-color: var(--red-fill); }
+    #mic-btn[data-state="transcribing"] { background: var(--bg); }
+    .voice-note { padding: 6px 16px; background: var(--mark); font-size: 0.85rem; flex-shrink: 0; text-align: center; }
+    button:disabled { opacity: 0.5; }
   </style>
 </head>
 <body>
 
 <header>
-  <a href="/">← Mi colección</a>
-  <h1>Chat</h1>
-  <div class="lang-toggle">
-    <button id="btn-es" class="active" onclick="setLanguage('es')">ES</button>
-    <button id="btn-en" onclick="setLanguage('en')">EN</button>
+  <div class="column">
+    <a href="/">← Nuestra ludoteca</a>
+    <h1 class="mode-bar" id="mode-bar">¿Qué jugamos hoy?</h1>
+    <div class="lang-toggle" role="group" aria-label="Idioma">
+      <button type="button" id="btn-es" class="active" onclick="setLanguage('es')">ES</button>
+      <button type="button" id="btn-en" onclick="setLanguage('en')">EN</button>
+    </div>
   </div>
 </header>
-
-<div class="mode-bar" id="mode-bar">Modo: Descubrimiento de juego</div>
 
 <div class="chat-container" id="chat-container"></div>
 
 <div class="game-selector-bar">
-  <label for="game-select">Juego de la noche:</label>
+  <label for="game-select" class="visually-hidden">Juego de la noche</label>
   <select id="game-select">
-    <option value="">Seleccionar juego</option>
+    <option value="">Elegir un juego de la casa…</option>
   </select>
   <div id="expansion-checkboxes" style="display:none"></div>
-  <button id="btn-start-deepdive" style="display:none">Empezar</button>
-  <button id="btn-start-teach" style="display:none">Enséñame a jugar</button>
+  <button type="button" class="btn" id="btn-start-deepdive" style="display:none">Preguntar reglas</button>
+  <button type="button" class="btn btn-primary" id="btn-start-teach" style="display:none">Enséñame a jugar</button>
   <button id="btn-reset-discovery" style="display:none" onclick="resetToDiscovery()">
     Volver a descubrimiento
   </button>
@@ -239,13 +101,14 @@
 <div class="voice-note" id="voice-note" hidden></div>
 
 <div class="input-bar">
+  <label for="message-input" class="visually-hidden">Tu mensaje</label>
   <textarea
     id="message-input"
     placeholder="Escribe una pregunta..."
     rows="1"
   ></textarea>
   <button id="mic-btn" type="button" aria-label="Mantén presionado para hablar" title="Mantén presionado para hablar" hidden>🎤</button>
-  <button id="send-btn">Enviar</button>
+  <button type="button" class="btn btn-primary" id="send-btn">Enviar</button>
 </div>
 
 <script>
@@ -379,6 +242,7 @@
   // ── SSE chat request ───────────────────────────────────────────────────────
   async function sendMessage(userText) {
     if (streaming || !userText.trim()) return;
+    document.querySelector('.suggestions')?.remove();
 
     streaming = true;
     document.getElementById('send-btn').disabled = true;
@@ -490,7 +354,7 @@
     input.disabled = awaiting;
     document.getElementById('send-btn').disabled = awaiting;
     input.placeholder = awaiting
-      ? 'Marca las expansiones que quieras y haz clic en "Empezar"...'
+      ? 'Marca las expansiones que quieras y elige un botón...'
       : 'Escribe una pregunta...';
     if (window.syncMic) window.syncMic();
   }
@@ -504,8 +368,8 @@
     setAwaitingCombo(false);
 
     const safeName = currentGameName.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    document.getElementById('mode-bar').textContent = `Modo: ${currentGameName}`;
-    document.getElementById('btn-reset-discovery').style.display = 'inline';
+    document.getElementById('mode-bar').textContent = `Reglas de ${currentGameName}`;
+    document.getElementById('btn-reset-discovery').style.display = 'inline-flex';
     document.getElementById('chat-container').innerHTML = '';
 
     const openingEs = `Listo para responder preguntas sobre ${safeName}. Tengo acceso a las reglas, setup y guía de enseñanza. ¿Qué necesitas saber?`;
@@ -522,8 +386,8 @@
     setAwaitingCombo(false);
 
     const safeName = currentGameName.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    document.getElementById('mode-bar').textContent = `Modo: Aprendiendo ${currentGameName}`;
-    document.getElementById('btn-reset-discovery').style.display = 'inline';
+    document.getElementById('mode-bar').textContent = `Aprendiendo ${currentGameName}`;
+    document.getElementById('btn-reset-discovery').style.display = 'inline-flex';
     document.getElementById('chat-container').innerHTML = '';
 
     sendMessage(currentLanguage === 'en'
@@ -552,8 +416,8 @@
 
     if (expansions.length === 0) {
       checkboxContainer.style.display = 'none';
-      startButton.style.display = 'inline';
-      teachButton.style.display = 'inline';
+      startButton.style.display = 'inline-flex';
+      teachButton.style.display = 'inline-flex';
       setAwaitingCombo(true);
       return;
     }
@@ -570,8 +434,8 @@
       checkboxContainer.appendChild(wrapper);
     });
     checkboxContainer.style.display = 'block';
-    startButton.style.display = 'inline';
-    teachButton.style.display = 'inline';
+    startButton.style.display = 'inline-flex';
+    teachButton.style.display = 'inline-flex';
     setAwaitingCombo(true);
   });
 
@@ -616,7 +480,7 @@
     document.getElementById('expansion-checkboxes').style.display = 'none';
     document.getElementById('btn-start-deepdive').style.display = 'none';
     document.getElementById('btn-start-teach').style.display = 'none';
-    document.getElementById('mode-bar').textContent = 'Modo: Descubrimiento de juego';
+    document.getElementById('mode-bar').textContent = '¿Qué jugamos hoy?';
     document.getElementById('btn-reset-discovery').style.display = 'none';
     document.getElementById('chat-container').innerHTML = '';
     setAwaitingCombo(false);
@@ -634,6 +498,7 @@
   document.getElementById('message-input').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
+      if (e.isComposing || e.keyCode === 229) return;
       document.getElementById('send-btn').click();
     }
   });
@@ -643,6 +508,26 @@
     const msgEs = `¿Qué tipo de juego estás buscando para esta noche? Dime cuántos jugadores son, cuánto tiempo tienen, o qué mecánicas les gustan.`;
     const msgEn = `What kind of game are you looking for tonight? Tell me how many players, how much time you have, or what mechanics you enjoy.`;
     addMessage('assistant', currentLanguage === 'en' ? msgEn : msgEs);
+    addSuggestions();
+  }
+
+  const SUGGESTIONS = {
+    es: ['Somos 4 y tenemos una hora', 'Algo fácil para jugar con niños', 'Un juego que no hayamos estrenado'],
+    en: ['We are 4 and have one hour', 'Something easy to play with kids', 'A game we have never played'],
+  };
+
+  function addSuggestions() {
+    const box = document.createElement('div');
+    box.className = 'suggestions';
+    SUGGESTIONS[currentLanguage].forEach((text) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn';
+      button.textContent = text;
+      button.addEventListener('click', () => sendMessage(text));
+      box.appendChild(button);
+    });
+    document.getElementById('chat-container').appendChild(box);
   }
 
   // ── Init ───────────────────────────────────────────────────────────────────
@@ -657,11 +542,17 @@
       const game = allGames.find((g) => !g.base_game_slug && String(g.bgg_id) === bggId);
       if (game) {
         document.getElementById('game-select').value = game.slug;
-        startDeepDive(game.slug, gameLabel(game), [], []);
+        const start = params.get('mode') === 'teach' ? startTeach : startDeepDive;
+        start(game.slug, gameLabel(game), [], []);
         return;
       }
       triggerOpeningMessage();
-      if (name) sendMessage(currentLanguage === 'en' ? `Tell me about ${name}` : `Cuéntame sobre ${name}`);
+      if (name) {
+        const teach = params.get('mode') === 'teach';
+        const en = teach ? `Teach me how to play ${name}` : `Tell me about ${name}`;
+        const es = teach ? `Enséñame a jugar ${name}` : `Cuéntame sobre ${name}`;
+        sendMessage(currentLanguage === 'en' ? en : es);
+      }
       return;
     }
 

@@ -2,31 +2,37 @@
 const CONFIG = (() => {
   return {
     GAMES_PER_PAGE: 48,
-    MAX_DESCRIPTION_LENGTH: 400,
-    GAUGE_RADIUS: 10,
     COMPLEXITY_THRESHOLDS: [1.5, 2.5, 3.5, 4.5],
     COMPLEXITY_NAMES: ['Light', 'Light Medium', 'Medium', 'Medium Heavy', 'Heavy'],
-    PLAYING_TIMES: ['< 30min', '30min - 1h', '1-2h', '2-3h', '3-4h', '> 4h'],
-    SORT_OPTIONS: [
-      { value: 'name', text: 'Name (A-Z)' },
-      { value: 'rank', text: 'BGG Rank' },
-      { value: 'rating', text: 'Rating' },
-      { value: 'numowned', text: 'Most Owned' },
-      { value: 'numrated', text: 'Most Rated' }
-    ]
+    PLAYING_TIMES: ['< 30min', '30min - 1h', '1-2h', '2-3h', '3-4h', '> 4h']
   };
 })();
 
 // Legacy constants for compatibility
 const GAMES_PER_PAGE = CONFIG.GAMES_PER_PAGE;
-const MAX_DESCRIPTION_LENGTH = CONFIG.MAX_DESCRIPTION_LENGTH;
-const GAUGE_RADIUS = CONFIG.GAUGE_RADIUS;
 
 // Global state
 let db = null;
 let allGames = [];
 let filteredGames = [];
 let currentPage = 1;
+
+// Display labels. Internal values stay in English so shared URLs keep working.
+const WEIGHT_LABELS = {
+  'Light': 'Muy fácil',
+  'Light Medium': 'Fácil',
+  'Medium': 'Media',
+  'Medium Heavy': 'Exigente',
+  'Heavy': 'Muy exigente'
+};
+const TIME_LABELS = {
+  '< 30min': '< 30 min',
+  '30min - 1h': '30-60 min',
+  '1-2h': '1-2 h',
+  '2-3h': '2-3 h',
+  '3-4h': '3-4 h',
+  '> 4h': '> 4 h'
+};
 
 // Utility functions
 function showError(message) {
@@ -51,14 +57,6 @@ function createElement(tag, attributes = {}, textContent = '') {
   return element;
 }
 
-function createTagChipsContainer(chips) {
-  if (!chips || chips.length === 0) return '';
-  const template = document.getElementById('tag-chips-container-template');
-  const clone = template.content.cloneNode(true);
-  const container = clone.querySelector('.tag-chips');
-  container.innerHTML = chips;
-  return container.outerHTML;
-}
 
 // Core application functions
 function loadINI(path, callback) {
@@ -107,7 +105,7 @@ function loadINI(path, callback) {
     })
     .catch(error => {
       console.error('Error loading config:', error);
-      showError(`Failed to load configuration: ${error.message}`);
+      showError(`No se pudo leer la configuración: ${error.message}`);
     });
 }
 
@@ -154,19 +152,8 @@ async function initializeDatabase(settings) {
   } catch (error) {
     console.error('Error initializing database:', error);
 
-    let userMessage = 'Failed to load your board game database. ';
-
-    if (error.message.includes('404') || error.message.includes('Failed to fetch')) {
-      userMessage += 'This usually means:\n\n' +
-        '• You haven\'t run the setup script yet (python scripts/download_and_index.py --cache_bgg)\n' +
-        '• The database upload failed\n' +
-        '• GitHub Pages isn\'t enabled or is still setting up (can take 10-15 minutes)\n\n' +
-        'Try running the script again, and make sure GitHub Pages is enabled in your repository settings.';
-    } else if (error.message.includes('gzip')) {
-      userMessage += 'The database file appears to be corrupted. Try running the setup script again.';
-    } else {
-      userMessage += `Technical error: ${error.message}`;
-    }
+    const userMessage = 'Revisa tu conexión y vuelve a cargar la página.\n\n' +
+      `Detalle técnico: ${error.message}`;
 
     showError(userMessage);
   }
@@ -254,40 +241,71 @@ function initializeUI() {
     updateStats();
   });
 
-  window.addEventListener('resize', function () {
-    const openDetails = document.querySelector('details[open] .game-details');
-    if (openDetails) {
-      const trigger = openDetails.closest('details').querySelector('summary');
-      if (trigger) {
-        positionPopupInViewport(openDetails, trigger);
-      }
-    }
-  });
-
-  initializeMobileFilters();
+  initializeFilterPanel();
+  initializeDialogs();
+  initializeQuickFilters();
   initializeChatCta();
 }
 
-function initializeMobileFilters() {
-  const toggleBtn = document.getElementById('mobile-filter-toggle');
-  const facets = document.querySelector('.facets');
+function initializeFilterPanel() {
+  const sheet = document.getElementById('filter-sheet');
+  document.getElementById('filter-open').addEventListener('click', () => sheet.showModal());
+  document.getElementById('filter-clear').addEventListener('click', clearAllFilters);
+  document.getElementById('clear-quick').addEventListener('click', clearAllFilters);
+}
 
-  // Create overlay
-  const overlay = document.createElement('div');
-  overlay.className = 'facets-overlay';
-  document.body.appendChild(overlay);
+function initializeDialogs() {
+  document.querySelectorAll('dialog').forEach(dialog => {
+    dialog.querySelectorAll('[data-close]').forEach(button => {
+      button.addEventListener('click', () => dialog.close());
+    });
+    // Light dismiss where closedby is not supported (Safari)
+    if (!('closedBy' in HTMLDialogElement.prototype)) {
+      dialog.addEventListener('click', event => {
+        if (event.target !== dialog) return;
+        const r = dialog.getBoundingClientRect();
+        const inside = event.clientX >= r.left && event.clientX <= r.right &&
+          event.clientY >= r.top && event.clientY <= r.bottom;
+        if (!inside) dialog.close();
+      });
+    }
+  });
 
-  function toggleMenu() {
-    facets.classList.toggle('open');
-    overlay.classList.toggle('visible');
-    document.body.style.overflow = facets.classList.contains('open') ? 'hidden' : '';
-  }
+  const more = document.getElementById('sheet-more');
+  more.addEventListener('click', () => {
+    const clamped = document.getElementById('sheet-description').classList.toggle('clamped');
+    more.textContent = clamped ? 'Leer más' : 'Leer menos';
+  });
+}
 
-  if (toggleBtn) {
-    toggleBtn.addEventListener('click', toggleMenu);
-  }
-
-  overlay.addEventListener('click', toggleMenu);
+// The quick chips drive the same inputs as the filter panel, so there is one source of truth.
+function initializeQuickFilters() {
+  document.querySelectorAll('.chip[data-players]').forEach(chip => {
+    chip.addEventListener('click', () => {
+      const pressed = chip.getAttribute('aria-pressed') === 'true';
+      const value = pressed ? 'any' : chip.dataset.players;
+      const radio = document.querySelector(`input[name="players"][value="${value}"]`);
+      if (!radio) return;
+      radio.checked = true;
+      onFilterChange();
+      updateUIFromState(getFiltersFromUI());
+    });
+  });
+  document.querySelectorAll('.chip[data-time]').forEach(chip => {
+    chip.addEventListener('click', () => {
+      const box = document.querySelector(`input[name="playing_time"][value="${CSS.escape(chip.dataset.time)}"]`);
+      if (!box) return;
+      box.checked = !box.checked;
+      onFilterChange();
+    });
+  });
+  document.getElementById('surprise').addEventListener('click', () => {
+    if (!filteredGames.length) return;
+    openGame(filteredGames[Math.floor(Math.random() * filteredGames.length)]);
+  });
+  document.getElementById('hits').addEventListener('click', event => {
+    if (event.target.closest('[data-clear]')) clearAllFilters();
+  });
 }
 
 function initializeChatCta() {
@@ -303,27 +321,14 @@ function initializeChatCta() {
 }
 
 
-function handleMoreButtonClick(button) {
-  const teaserText = button.closest('.teaser-text');
-  if (!teaserText) return;
-
-  const fullText = teaserText.getAttribute('data-full-text');
-
-  if (button.textContent === 'more') {
-    const template = document.getElementById('less-button-template');
-    const clone = template.content.cloneNode(true);
-    teaserText.innerHTML = escapeHtml(fullText) + ' ' + clone.querySelector('button').outerHTML;
-  } else {
-    teaserText.innerHTML = getTeaserText(fullText, true);
-  }
-}
 
 function setupSearchBox() {
   const searchBox = document.getElementById('search-box');
   const input = createElement('input', {
-    type: 'text',
+    type: 'search',
     id: 'search-input',
-    placeholder: 'Search games...'
+    placeholder: 'Buscar un juego…',
+    'aria-label': 'Buscar un juego'
   });
   searchBox.appendChild(input);
   input.addEventListener('input', debounce(onFilterChange, 300));
@@ -337,11 +342,11 @@ function setupSorting() {
   });
 
   const options = [
-    { value: 'name', text: 'Name (A-Z)' },
-    { value: 'rank', text: 'BGG Rank' },
-    { value: 'rating', text: 'Rating' },
-    { value: 'numowned', text: 'Most Owned' },
-    { value: 'numrated', text: 'Most Rated' }
+    { value: 'name', text: 'Nombre (A-Z)' },
+    { value: 'rank', text: 'Ranking en BGG' },
+    { value: 'rating', text: 'Mejor valorados' },
+    { value: 'numowned', text: 'Más populares' },
+    { value: 'numrated', text: 'Más votados' }
   ];
 
   options.forEach(({ value, text }) => {
@@ -411,7 +416,7 @@ function setupCategoriesFilter() {
 
   // Only create the filter if there are categories
   if (items.length > 0) {
-    createRefinementFilter('facet-categories', 'Categories', items, 'categories');
+    createRefinementFilter('facet-categories', 'Categorías', items, 'categories');
   } else {
     // Hide the filter container if no items
     const container = document.getElementById('facet-categories');
@@ -438,7 +443,7 @@ function setupMechanicsFilter() {
 
   // Only create the filter if there are mechanics
   if (items.length > 0) {
-    createRefinementFilter('facet-mechanics', 'Mechanics', items, 'mechanics');
+    createRefinementFilter('facet-mechanics', 'Mecánicas', items, 'mechanics');
   } else {
     // Hide the filter container if no items
     const container = document.getElementById('facet-mechanics');
@@ -467,7 +472,7 @@ function setupPlayersFilter() {
   const sortedPlayers = Array.from(playerCounts).sort((a, b) => a - b);
 
   const playerItems = [{
-    label: 'Any',
+    label: 'Cualquiera',
     value: 'any',
     default: true,
     count: allGames.length,
@@ -486,7 +491,7 @@ function setupPlayersFilter() {
 
     // Main player count option
     playerItems.push({
-      label: `${p} player${p === 1 ? '' : 's'}`,
+      label: `${p} jugador${p === 1 ? '' : 'es'}`,
       value: p.toString(),
       count: mainCount,
       level: 0
@@ -504,12 +509,12 @@ function setupPlayersFilter() {
       }).length;
 
       if (typeCount > 0) {
-        const typeLabel = recType === 'best' ? 'Best with' :
-          recType === 'recommended' ? 'Recommended with' :
-            'Expansions allow';
+        const typeLabel = recType === 'best' ? 'Ideal con' :
+          recType === 'recommended' ? 'Recomendado con' :
+            'Con expansión,';
 
         playerItems.push({
-          label: `${typeLabel} ${p} player${p === 1 ? '' : 's'}`,
+          label: `${typeLabel} ${p}`,
           value: `${p}-${recType}`,
           count: typeCount,
           level: 1,
@@ -519,7 +524,7 @@ function setupPlayersFilter() {
     });
   });
 
-  createRefinementFilter('facet-players', 'Number of players', playerItems, 'players', true);
+  createRefinementFilter('facet-players', 'Jugadores', playerItems, 'players', true);
 }
 
 function setupWeightFilter() {
@@ -534,7 +539,7 @@ function setupWeightFilter() {
   });
 
   const items = CONFIG.COMPLEXITY_NAMES.map(name => ({
-    label: name,
+    label: WEIGHT_LABELS[name],
     value: name,
     count: weightCounts[name] || 0
   }));
@@ -542,7 +547,7 @@ function setupWeightFilter() {
   // Check if all items have zero count (effectively empty filter)
   const hasAnyItems = items.some(item => item.count > 0);
   if (hasAnyItems) {
-    createRefinementFilter('facet-weight', 'Complexity', items, 'weight');
+    createRefinementFilter('facet-weight', 'Dificultad', items, 'weight');
   } else {
     // Hide the filter container if no items have counts
     const container = document.getElementById('facet-weight');
@@ -561,7 +566,7 @@ function setupPlayingTimeFilter() {
   });
 
   const items = CONFIG.PLAYING_TIMES.map(time => ({
-    label: time,
+    label: TIME_LABELS[time],
     value: time,
     count: timeCounts[time] || 0
   }));
@@ -569,7 +574,7 @@ function setupPlayingTimeFilter() {
   // Check if all items have zero count (effectively empty filter)
   const hasAnyItems = items.some(item => item.count > 0);
   if (hasAnyItems) {
-    createRefinementFilter('facet-playing-time', 'Playing time', items, 'playing_time');
+    createRefinementFilter('facet-playing-time', 'Duración', items, 'playing_time');
   } else {
     // Hide the filter container if no items have counts
     const container = document.getElementById('facet-playing-time');
@@ -581,28 +586,28 @@ function setupPlayingTimeFilter() {
 
 function setupMinAgeFilter() {
   const ageRanges = [{
-    label: 'Any age',
+    label: 'Cualquiera',
     min: 0,
     max: 100,
     default: true
   }, {
-    label: '< 5 years',
+    label: 'Menos de 5 años',
     min: 0,
     max: 4
   }, {
-    label: '< 7 years',
+    label: 'Menos de 7 años',
     min: 0,
     max: 6
   }, {
-    label: '< 9 years',
+    label: 'Menos de 9 años',
     min: 0,
     max: 8
   }, {
-    label: '< 11 years',
+    label: 'Menos de 11 años',
     min: 0,
     max: 10
   }, {
-    label: '< 13 years',
+    label: 'Menos de 13 años',
     min: 0,
     max: 12
   }, {
@@ -610,7 +615,7 @@ function setupMinAgeFilter() {
     min: 0,
     max: 14
   }, {
-    label: '15+',
+    label: '15 o más',
     min: 15,
     max: 100
   }];
@@ -626,7 +631,7 @@ function setupMinAgeFilter() {
     };
   });
 
-  createRefinementFilter('facet-min-age', 'Min age', items, 'min_age', true);
+  createRefinementFilter('facet-min-age', 'Edad mínima', items, 'min_age', true);
 }
 
 function setupPreviousPlayersFilter() {
@@ -646,7 +651,7 @@ function setupPreviousPlayersFilter() {
 
   // Only create the filter if there are previous players
   if (items.length > 0) {
-    createRefinementFilter('facet-previous-players', 'Previous players', items, 'previous_players');
+    createRefinementFilter('facet-previous-players', 'Ya lo jugaron', items, 'previous_players');
   } else {
     // Hide the filter container if no items
     const container = document.getElementById('facet-previous-players');
@@ -658,24 +663,24 @@ function setupPreviousPlayersFilter() {
 
 function setupNumPlaysFilter() {
   const playRanges = [{
-    label: 'Any',
+    label: 'Cualquiera',
     min: 0,
     max: 9999,
     default: true
   }, {
-    label: 'Unplayed (0)',
+    label: 'Sin estrenar',
     min: 0,
     max: 0
   }, {
-    label: '1-5 plays',
+    label: '1 a 5',
     min: 1,
     max: 5
   }, {
-    label: '6-10 plays',
+    label: '6 a 10',
     min: 6,
     max: 10
   }, {
-    label: '11+ plays',
+    label: '11 o más',
     min: 11,
     max: 9999
   }];
@@ -691,7 +696,7 @@ function setupNumPlaysFilter() {
     };
   });
 
-  createRefinementFilter('facet-numplays', 'Number of plays', items, 'numplays', true);
+  createRefinementFilter('facet-numplays', 'Partidas jugadas', items, 'numplays', true);
 }
 
 function createRefinementFilter(facetId, title, items, attributeName, isRadio = false) {
@@ -726,7 +731,6 @@ function createRefinementFilter(facetId, title, items, attributeName, isRadio = 
       labelEl.setAttribute('data-level', level);
       labelEl.setAttribute('data-parent-value', parentValue);
       labelEl.style.display = 'none'; // Initially hide sub-options
-      labelEl.style.paddingLeft = '20px'; // Indent sub-options
     }
 
     if (count !== null) {
@@ -790,101 +794,33 @@ function createRefinementFilter(facetId, title, items, attributeName, isRadio = 
       }
     });
 
-    const scrollHandler = () => {
-      if (!newContainer.open) {
-        window.removeEventListener('scroll', scrollHandler);
-        window.removeEventListener('resize', scrollHandler);
-        return;
-      }
-      const dropdownContent = newContainer.querySelector('.filter-dropdown-content');
-      const summaryElement = newContainer.querySelector('summary');
-      if (!dropdownContent || !summaryElement) return;
-
-      const rect = summaryElement.getBoundingClientRect();
-      const availableHeight = window.innerHeight - rect.bottom - 10;
-      dropdownContent.style.maxHeight = `${Math.min(availableHeight, 400)}px`;
-    };
-
-    newContainer.addEventListener('toggle', function (event) {
-      const dropdownContent = this.querySelector('.filter-dropdown-content');
-      const summaryElement = this.querySelector('summary');
-      if (!dropdownContent || !summaryElement) return;
-
-      if (this.open) {
-        this.style.position = 'relative';
-        dropdownContent.style.position = 'absolute';
-        dropdownContent.style.top = `${summaryElement.offsetHeight}px`;
-        dropdownContent.style.left = '0';
-        dropdownContent.style.zIndex = '1050';
-        dropdownContent.style.minWidth = `${summaryElement.offsetWidth}px`;
-        dropdownContent.style.display = 'flex';
-        dropdownContent.style.overflowY = 'auto';
-
-        scrollHandler();
-        window.addEventListener('scroll', scrollHandler, {
-          passive: true
-        });
-        window.addEventListener('resize', scrollHandler, {
-          passive: true
-        });
-
-      } else {
-        this.style.position = '';
-        dropdownContent.style.position = '';
-        dropdownContent.style.top = '';
-        dropdownContent.style.left = '';
-        dropdownContent.style.zIndex = '';
-        dropdownContent.style.minWidth = '';
-        dropdownContent.style.display = '';
-        dropdownContent.style.maxHeight = '';
-        dropdownContent.style.overflowY = '';
-
-        window.removeEventListener('scroll', scrollHandler);
-        window.removeEventListener('resize', scrollHandler);
-      }
-    });
-
-    const summary = newContainer.querySelector('summary');
-    if (summary) {
-      summary.addEventListener('click', function (e) {
-        const details = this.parentElement;
-        if (details.open) {
-          e.preventDefault();
-          details.open = false;
-        }
-      });
-    }
   }
 }
 
 function updateClearButtonVisibility(filters) {
-  const clearContainer = document.getElementById('clear-all');
-  if (!clearContainer) return;
+  const activeCount = [
+    filters.selectedPlayerFilter && filters.selectedPlayerFilter !== 'any',
+    filters.selectedPlayingTime?.length,
+    filters.selectedWeight?.length,
+    filters.selectedCategories?.length,
+    filters.selectedMechanics?.length,
+    filters.selectedPreviousPlayers?.length,
+    filters.selectedMinAge,
+    filters.selectedNumPlays
+  ].filter(Boolean).length;
 
-  const {
-    query,
-    selectedCategories,
-    selectedMechanics,
-    selectedPlayerFilter,
-    selectedWeight,
-    selectedPlayingTime,
-    selectedPreviousPlayers,
-    selectedMinAge,
-    selectedNumPlays
-  } = filters;
+  const badge = document.getElementById('filter-count');
+  badge.textContent = activeCount;
+  badge.hidden = activeCount === 0;
+  document.getElementById('clear-quick').hidden = activeCount === 0 && !filters.query;
 
-  const isAnyFilterActive =
-    (query && query !== '') ||
-    (selectedCategories && selectedCategories.length > 0) ||
-    (selectedMechanics && selectedMechanics.length > 0) ||
-    (selectedPlayerFilter && selectedPlayerFilter !== 'any') ||
-    (selectedWeight && selectedWeight.length > 0) ||
-    (selectedPlayingTime && selectedPlayingTime.length > 0) ||
-    (selectedPreviousPlayers && selectedPreviousPlayers.length > 0) ||
-    selectedMinAge !== null ||
-    selectedNumPlays !== null;
-
-  clearContainer.style.display = isAnyFilterActive ? 'flex' : 'none';
+  const players = (filters.selectedPlayerFilter || 'any').split('-')[0];
+  document.querySelectorAll('.chip[data-players]').forEach(chip => {
+    chip.setAttribute('aria-pressed', String(chip.dataset.players === players));
+  });
+  document.querySelectorAll('.chip[data-time]').forEach(chip => {
+    chip.setAttribute('aria-pressed', String(!!filters.selectedPlayingTime?.includes(chip.dataset.time)));
+  });
 }
 
 function updateFilterActiveStates(filters) {
@@ -1123,7 +1059,7 @@ function setupClearAllButton() {
   const button = createElement('button', {
     id: 'clear-filters',
     className: 'clear-button'
-  }, 'Clear filters');
+  }, 'Borrar filtros');
   button.addEventListener('click', clearAllFilters);
 
   clearContainer.appendChild(button);
@@ -1308,22 +1244,9 @@ function updateAllFilterCounts(filters) {
   const playerCounts = {};
   document.querySelectorAll('#facet-players input[type="radio"]').forEach(radio => {
     const value = radio.value;
-    if (value === 'any') {
-      playerCounts[value] = gamesForPlayerCount.length;
-    } else {
-      const targetPlayers = Number(value);
-      const count = gamesForPlayerCount.filter(game =>
-        game.players.some(([playerCount, type]) => {
-          if (type === 'not recommended') return false;
-          const {
-            min,
-            max
-          } = parsePlayerCount(playerCount);
-          return targetPlayers >= min && targetPlayers <= max;
-        })
-      ).length;
-      playerCounts[value] = count;
-    }
+    playerCounts[value] = value === 'any'
+      ? gamesForPlayerCount.length
+      : filterGames(gamesForPlayerCount, { ...playerFilters, selectedPlayerFilter: value }).length;
   });
   updateCountsInDOM('facet-players', playerCounts, true);
 
@@ -1456,213 +1379,141 @@ function clearAllFilters() {
 function updateResults() {
   const container = document.getElementById('hits');
   const startIdx = (currentPage - 1) * GAMES_PER_PAGE;
-  const endIdx = startIdx + GAMES_PER_PAGE;
-  const pageGames = filteredGames.slice(startIdx, endIdx);
+  const pageGames = filteredGames.slice(startIdx, startIdx + GAMES_PER_PAGE);
+  const templateId = pageGames.length ? 'game-grid-template' : 'no-results-template';
+  const clone = document.getElementById(templateId).content.cloneNode(true);
 
-  if (pageGames.length === 0) {
-    const template = document.getElementById('no-results-template');
-    const clone = template.content.cloneNode(true);
-    container.innerHTML = '';
-    container.appendChild(clone);
-    updatePagination();
-    return;
+  if (pageGames.length) {
+    const grid = clone.querySelector('.game-grid');
+    pageGames.forEach(game => grid.appendChild(renderGameCard(game)));
   }
 
-  const gridTemplate = document.getElementById('game-grid-template');
-  const gridClone = gridTemplate.content.cloneNode(true);
-  const gameGrid = gridClone.querySelector('.game-grid');
-
-  pageGames.forEach(game => {
-    gameGrid.appendChild(renderGameCard(game));
-  });
-
-  container.innerHTML = '';
-  container.appendChild(gridClone);
-
-  on_render();
+  container.replaceChildren(clone);
   updatePagination();
 }
 
+function icon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', `#i-${name}`);
+  svg.setAttribute('aria-hidden', 'true');
+  svg.appendChild(use);
+  return svg;
+}
+
+function spec(iconName, text, label) {
+  const el = createElement('span', { className: 'spec' });
+  el.appendChild(icon(iconName));
+  el.append(createElement('span', { className: 'visually-hidden' }, label), text);
+  return el;
+}
+
+function weightPips(weight) {
+  const name = getComplexityName(weight);
+  if (!name) return null;
+  const level = CONFIG.COMPLEXITY_NAMES.indexOf(name) + 1;
+  const el = createElement('span', { className: 'spec pips-spec' });
+  const pips = createElement('span', { className: 'pips', 'aria-hidden': 'true' });
+  for (let i = 1; i <= 5; i++) {
+    pips.appendChild(createElement('i', i <= level ? { className: 'on' } : {}));
+  }
+  el.append(pips, WEIGHT_LABELS[name]);
+  return el;
+}
+
 function renderGameCard(game) {
-  const template = document.getElementById('game-card-template');
-  const clone = template.content.cloneNode(true);
-  const card = clone.querySelector('.game-card');
+  const card = createElement('button', { type: 'button', className: 'game-card', 'aria-haspopup': 'dialog' });
 
-  // Set basic card data
-  card.setAttribute('data-color', game.color || '255,255,255');
+  const shelf = createElement('span', { className: 'shelf' });
+  shelf.appendChild(createElement('img', {
+    className: 'game-image', src: game.image || '', alt: '', loading: 'lazy'
+  }));
 
-  // Set images
-  const summaryImg = clone.querySelector('.game-image');
-  const coverImg = clone.querySelector('.cover-image-img');
-  summaryImg.src = game.image;
-  summaryImg.alt = game.name;
-  coverImg.src = game.image;
-  coverImg.alt = game.name;
+  const name = createElement('span', { className: 'game-name' });
+  name.innerHTML = highlightText(game.name, getCurrentSearchQuery());
 
-  // Set title
-  const title = clone.querySelector('.game-title');
-  title.innerHTML = highlightText(game.name, getCurrentSearchQuery());
+  const specs = createElement('span', { className: 'specs' });
+  const players = formatPlayerCountShort(game.players);
+  if (players) specs.appendChild(spec('meeple', players, 'Jugadores: '));
+  if (game.playing_time) specs.appendChild(spec('clock', TIME_LABELS[game.playing_time] || game.playing_time, 'Duración: '));
+  const pips = weightPips(game.weight);
+  if (pips) specs.appendChild(pips);
 
-  // Set category chips
-  const categoryContainer = clone.querySelector('.category-chips-container');
-  const categoryChips = formatCategoryChips(game);
-  if (categoryChips) {
-    categoryContainer.innerHTML = categoryChips;
-  }
-
-  // Set stats bar items
-  const playingTimeStat = clone.querySelector('.playing-time-stat');
-  if (game.playing_time) {
-    playingTimeStat.style.display = 'flex';
-    clone.querySelector('.playing-time-value').textContent = game.playing_time;
-  }
-
-  const playersStat = clone.querySelector('.players-stat');
-  if (game.players.length > 0) {
-    playersStat.style.display = 'flex';
-    clone.querySelector('.players-value').textContent = formatPlayerCountShort(game.players);
-  }
-
-  const complexityStat = clone.querySelector('.complexity-stat');
-  if (typeof game.weight === 'number' && !isNaN(game.weight)) {
-    complexityStat.style.display = 'flex';
-    clone.querySelector('.complexity-gauge-container').innerHTML = renderComplexityGauge(game.weight);
-    clone.querySelector('.complexity-name').textContent = getComplexityName(game.weight);
-  }
-
-  const minAgeStat = clone.querySelector('.min-age-stat');
-  if (game.min_age) {
-    minAgeStat.style.display = 'flex';
-    clone.querySelector('.min-age-value').textContent = game.min_age + "+";
-  }
-
-  // Set description
-  const teaserText = clone.querySelector('.teaser-text');
-  teaserText.setAttribute('data-full-text', escapeHtml(game.description || ''));
-  teaserText.innerHTML = game.description ? getTeaserText(escapeHtml(game.description), true) : 'No description available.';
-
-  // Set mechanic chips
-  const mechanicContainer = clone.querySelector('.mechanic-chips-container');
-  const mechanicChips = formatMechanicChips(game);
-  if (mechanicChips) {
-    mechanicContainer.innerHTML = mechanicChips;
-  }
-
-  // Set expansions
-  const expansionsSection = clone.querySelector('.expansions-section');
-  if (game.expansions && game.expansions.length > 0) {
-    expansionsSection.style.display = 'block';
-    const expansionTemplate = document.getElementById('expansion-chip-template');
-    const expansionLinks = game.expansions.map(exp => {
-      const expClone = expansionTemplate.content.cloneNode(true);
-      const link = expClone.querySelector('.expansion-chip');
-      link.href = `https://boardgamegeek.com/boardgame/${exp.id}`;
-      link.textContent = exp.name;
-      return link.outerHTML;
-    }).join('');
-    clone.querySelector('.expansion-chips').innerHTML = expansionLinks;
-  }
-
-  // Set rating
-  const ratingSection = clone.querySelector('.rating-section');
-  if (game.rating) {
-    ratingSection.style.display = 'flex';
-    clone.querySelector('.rating-gauge-container').innerHTML = renderRatingGauge(game.rating);
-  }
-
-  // Set rank
-  const rankSection = clone.querySelector('.rank-section');
-  if (game.rank) {
-    rankSection.style.display = 'flex';
-    clone.querySelector('.rank-value').textContent = game.rank;
-  }
-
-  // Set number of plays
-  clone.querySelector('.numplays-value').textContent = game.numplays || "No";
-
-  // Set BGG link
-  const bggLink = clone.querySelector('.bgg-link');
-  if (bggLink && game.id) {
-    bggLink.href = `https://boardgamegeek.com/boardgame/${game.id}`;
-  }
-
-  // Set chat link
-  const chatLink = clone.querySelector('.chat-link');
-  if (chatLink && game.id) {
-    const params = new URLSearchParams({ bgg_id: game.id, name: game.name });
-    chatLink.href = `chat.html?${params.toString()}`;
-  }
-
-  return clone;
+  const label = createElement('span', { className: 'game-label' });
+  label.append(name, specs);
+  card.append(shelf, label);
+  card.addEventListener('click', () => openGame(game));
+  return card;
 }
 
-function formatCategoryChips(game) {
-  if (!game.categories || game.categories.length === 0) {
-    return '';
-  }
-  const template = document.getElementById('category-chip-template');
-  const categoriesHtml = game.categories.map(cat => {
-    const clone = template.content.cloneNode(true);
-    const chip = clone.querySelector('.tag-chip');
-    chip.textContent = cat;
-    return chip.outerHTML;
-  }).join('');
-  return createTagChipsContainer(categoriesHtml);
+function openGame(game) {
+  const sheet = document.getElementById('game-sheet');
+  const color = game.color || '80, 90, 100';
+  const [r, g, b] = color.split(',').map(Number);
+  const head = document.getElementById('sheet-head');
+  head.style.backgroundColor = `rgb(${color})`;
+  head.style.color = (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.55 ? '#000' : '#fff';
+
+  const image = document.getElementById('sheet-image');
+  image.src = game.image || '';
+  document.getElementById('sheet-title').textContent = game.name;
+
+  const best = game.players.filter(([, type]) => type === 'best').map(([count]) => count);
+  const facts = [
+    ['Jugadores', formatPlayerCountShort(game.players)],
+    ['Ideal con', best.join(', ')],
+    ['Duración', TIME_LABELS[game.playing_time] || game.playing_time],
+    ['Dificultad', game.weight ? `${WEIGHT_LABELS[getComplexityName(game.weight)]} (${game.weight.toFixed(1)} de 5)` : ''],
+    ['Edad', game.min_age ? `${game.min_age} años o más` : ''],
+    ['Partidas', game.numplays ? String(game.numplays) : 'Sin estrenar'],
+    ['Nota en BGG', game.rating ? `${Number(game.rating).toFixed(1)} de 10` : ''],
+    ['Ranking en BGG', game.rank ? `#${game.rank}` : '']
+  ];
+  document.getElementById('sheet-facts').replaceChildren(...facts.filter(([, value]) => value).map(([term, value]) => {
+    const item = createElement('div');
+    item.append(createElement('dt', {}, term), createElement('dd', {}, value));
+    return item;
+  }));
+
+  const description = document.getElementById('sheet-description');
+  description.textContent = decodeEntities(game.description || '');
+  description.classList.add('clamped');
+  document.getElementById('sheet-more').textContent = 'Leer más';
+
+  const expansions = game.expansions || [];
+  document.getElementById('sheet-expansions-section').hidden = expansions.length === 0;
+  document.getElementById('sheet-expansions').replaceChildren(...expansions.map(exp => createElement('a', {
+    className: 'tag-chip', href: `https://boardgamegeek.com/boardgame/${exp.id}`, target: '_blank', rel: 'noopener'
+  }, exp.name)));
+
+  document.getElementById('sheet-tags').replaceChildren(...[...game.categories, ...game.mechanics]
+    .map(tag => createElement('span', { className: 'tag-chip' }, tag)));
+
+  document.getElementById('sheet-bgg').href = `https://boardgamegeek.com/boardgame/${game.id}`;
+  const params = new URLSearchParams({ bgg_id: game.id, name: game.name });
+  document.getElementById('sheet-ask').href = `chat.html?${params}`;
+  params.set('mode', 'teach');
+  document.getElementById('sheet-teach').href = `chat.html?${params}`;
+
+  sheet.showModal();
+  sheet.querySelector('.sheet-scroll').scrollTop = 0;
+  document.getElementById('sheet-more').hidden = description.scrollHeight <= description.clientHeight + 1;
 }
 
-function formatMechanicChips(game) {
-  if (!game.mechanics || game.mechanics.length === 0) {
-    return '';
-  }
-  const template = document.getElementById('mechanic-chip-template');
-  const mechanicsHtml = game.mechanics.map(mech => {
-    const clone = template.content.cloneNode(true);
-    const chip = clone.querySelector('.tag-chip');
-    chip.textContent = mech;
-    return chip.outerHTML;
-  }).join('');
-  return createTagChipsContainer(mechanicsHtml);
-}
 
-function formatPlayerCount(players) {
-  return players.map(([count, type]) => {
-    const suffix = type === 'best' ? ' (best)' : type === 'recommended' ? ' (rec.)' : '';
-    return count + suffix;
-  }).join(', ');
-}
+
 
 function formatPlayerCountShort(players) {
-  if (players.length === 0) return '';
-  if (players.length === 1) return players[0][0];
-
-  const minPlayers = Math.min(...players.map(p => parseInt(p[0])));
-  const maxPlayers = Math.max(...players.map(p => parseInt(p[0])));
-
-  return `${minPlayers}${minPlayers !== maxPlayers ? `-${maxPlayers}` : ''}`;
+  const counts = players
+    .filter(([, type]) => type !== 'not recommended')
+    .map(([count]) => parseInt(count, 10))
+    .filter(n => n > 0);
+  if (!counts.length) return '';
+  const min = Math.min(...counts);
+  const max = Math.max(...counts);
+  return min === max ? String(min) : `${min}-${max}`;
 }
 
-function getTeaserText(description, hasMore = false) {
-  if (!description) return '';
-
-  if (description.length <= MAX_DESCRIPTION_LENGTH) {
-    return description;
-  }
-
-  let truncated = description.substring(0, MAX_DESCRIPTION_LENGTH);
-  const lastSpace = truncated.lastIndexOf(' ');
-  if (lastSpace > 0) {
-    truncated = truncated.substring(0, lastSpace);
-  }
-  truncated += '...';
-
-  if (hasMore) {
-    const template = document.getElementById('more-button-template');
-    const clone = template.content.cloneNode(true);
-    return truncated + ' ' + clone.querySelector('button').outerHTML;
-  }
-
-  return truncated;
-}
 
 function escapeHtml(text) {
   const div = document.createElement('div');
@@ -1670,24 +1521,13 @@ function escapeHtml(text) {
   return div.innerHTML;
 }
 
-function renderComplexityGauge(score) {
-  if (isNaN(score)) return '';
-
-  const template = document.getElementById('complexity-gauge-template');
-  const clone = template.content.cloneNode(true);
-  const svg = clone.querySelector('.complexity-gauge');
-  const fgCircle = clone.querySelector('.gauge-fg');
-  const text = clone.querySelector('.gauge-text');
-
-  const circumference = 2 * Math.PI * GAUGE_RADIUS;
-  const offset = circumference - (score / 5) * circumference;
-
-  fgCircle.setAttribute('stroke-dasharray', circumference);
-  fgCircle.setAttribute('stroke-dashoffset', offset);
-  text.textContent = score.toFixed(1);
-
-  return svg.outerHTML;
+// BGG descriptions can carry HTML entities; a detached textarea decodes them without running markup.
+function decodeEntities(text) {
+  const area = document.createElement('textarea');
+  area.innerHTML = text;
+  return area.value;
 }
+
 
 function getComplexityName(score) {
   if (isNaN(score) || score <= 0) return '';
@@ -1698,39 +1538,15 @@ function getComplexityName(score) {
   return CONFIG.COMPLEXITY_NAMES[4];
 }
 
-function renderRatingGauge(score) {
-  if (isNaN(score) || score === 0) return '';
-
-  const template = document.getElementById('rating-gauge-template');
-  const clone = template.content.cloneNode(true);
-  const svg = clone.querySelector('.rating-gauge');
-  const fgCircle = clone.querySelector('.gauge-fg');
-  const text = clone.querySelector('.gauge-text');
-
-  const circumference = 2 * Math.PI * GAUGE_RADIUS;
-  const offset = circumference - (score / 10) * circumference;
-
-  fgCircle.setAttribute('stroke-dasharray', circumference);
-  fgCircle.setAttribute('stroke-dashoffset', offset);
-  text.textContent = score.toFixed(1);
-
-  return svg.outerHTML;
-}
 
 function highlightText(text, query) {
-  if (!query || query.length < 2) return text;
-
-  const regex = new RegExp(`(${query})`, 'gi');
-  return text.replace(regex, '<strong class="highlight">$1</strong>');
+  if (!query || query.length < 2) return escapeHtml(text);
+  const safeQuery = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return text.split(new RegExp(`(${safeQuery})`, 'gi'))
+    .map((part, i) => i % 2 ? `<strong class="highlight">${escapeHtml(part)}</strong>` : escapeHtml(part))
+    .join('');
 }
 
-function truncateText(text, maxLength) {
-  if (text.length <= maxLength) return text;
-
-  const truncated = text.substring(0, maxLength);
-  const lastSpace = truncated.lastIndexOf(' ');
-  return (lastSpace > 0 ? truncated.substring(0, lastSpace) : truncated) + '...';
-}
 
 function getCurrentSearchQuery() {
   const searchInput = document.getElementById('search-input');
@@ -1744,9 +1560,10 @@ function updateStats() {
 
   let statsText = `${totalGames.toLocaleString()}`;
   if (totalGames !== totalAllGames) {
-    statsText += ` of ${totalAllGames.toLocaleString()}`;
+    statsText += ` de ${totalAllGames.toLocaleString()}`;
   }
-  statsContainer.textContent = `${statsText} games`;
+  statsContainer.textContent = `${statsText} juegos`;
+  document.getElementById('filter-apply').textContent = `Ver ${totalGames} juegos`;
 }
 
 function createPaginationButton(page, text, isCurrent = false) {
@@ -1787,7 +1604,7 @@ function updatePagination() {
   paginationDiv.innerHTML = '';
 
   if (currentPage > 1) {
-    paginationDiv.appendChild(createPaginationButton(currentPage - 1, '‹ Previous'));
+    paginationDiv.appendChild(createPaginationButton(currentPage - 1, 'Anterior'));
   }
 
   const startPage = Math.max(1, currentPage - 2);
@@ -1809,7 +1626,7 @@ function updatePagination() {
   }
 
   if (currentPage < totalPages) {
-    paginationDiv.appendChild(createPaginationButton(currentPage + 1, 'Next ›'));
+    paginationDiv.appendChild(createPaginationButton(currentPage + 1, 'Siguiente'));
   }
 
   container.innerHTML = '';
@@ -1839,155 +1656,12 @@ function debounce(func, wait) {
   };
 }
 
-function getTextColorForBg(rgbColor) {
-  const [r, g, b] = rgbColor.split(',').map(Number);
-  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  return luminance > 0.5 ? '#000000' : '#FFFFFF';
-}
 
-function positionPopupInViewport(popup, trigger, clickEvent = null) {
-  const triggerRect = trigger.getBoundingClientRect();
-  const viewportWidth = window.innerWidth;
-  const viewportHeight = window.innerHeight;
-  const margin = 8;
 
-  popup.style.height = '';
-  popup.style.overflowY = '';
-  const popupRect = popup.getBoundingClientRect();
 
-  let desiredAbsoluteLeft = triggerRect.left + (triggerRect.width - popupRect.width) / 2;
-  let desiredAbsoluteTop = triggerRect.top + (triggerRect.height - popupRect.height) / 2;
 
-  let currentAbsoluteLeft = desiredAbsoluteLeft;
-  let currentAbsoluteTop = desiredAbsoluteTop;
 
-  if (currentAbsoluteLeft < margin) {
-    currentAbsoluteLeft = margin;
-  } else if (currentAbsoluteLeft + popupRect.width > viewportWidth - margin) {
-    currentAbsoluteLeft = viewportWidth - margin - popupRect.width;
-    if (currentAbsoluteLeft < margin) {
-      currentAbsoluteLeft = margin;
-    }
-  }
 
-  if (currentAbsoluteTop < margin) {
-    currentAbsoluteTop = margin;
-  } else if (currentAbsoluteTop + popupRect.height > viewportHeight - margin) {
-    currentAbsoluteTop = viewportHeight - margin - popupRect.height;
-    if (currentAbsoluteTop < margin) {
-      currentAbsoluteTop = margin;
-    }
-  }
-
-  const availableViewportHeight = viewportHeight - 2 * margin;
-  if (popupRect.height > availableViewportHeight) {
-    popup.style.height = availableViewportHeight + 'px';
-    popup.style.overflowY = 'auto';
-    currentAbsoluteTop = margin;
-  }
-
-  const finalLeftStyle = currentAbsoluteLeft - triggerRect.left;
-  const finalTopStyle = currentAbsoluteTop - triggerRect.top;
-
-  popup.style.left = finalLeftStyle + 'px';
-  popup.style.top = finalTopStyle + 'px';
-}
-
-function on_render() {
-  const gameCards = document.querySelectorAll(".game-card");
-  gameCards.forEach(function (card) {
-    const color = card.getAttribute("data-color") || "255,255,255";
-    const textColor = getTextColorForBg(color);
-
-    const gameDetails = card.querySelector(".game-details");
-    if (gameDetails) {
-      gameDetails.style.backgroundColor = '#FFFFFF';
-
-      const cardHeader = card.querySelector(".card-header");
-      if (cardHeader) {
-        cardHeader.style.backgroundColor = `rgb(${color})`;
-        cardHeader.style.color = textColor;
-      }
-
-      const statsBar = card.querySelector(".stats-bar");
-      if (statsBar) {
-        statsBar.style.backgroundColor = `rgba(${color}, 0.1)`;
-
-        const gaugeFg = statsBar.querySelector(".gauge-fg");
-        if (gaugeFg) {
-          gaugeFg.style.stroke = `rgb(${color})`;
-        }
-      }
-
-      const bottomInfo = card.querySelector(".bottom-info");
-      if (bottomInfo) {
-        const ratingGaugeFg = bottomInfo.querySelector(".rating-gauge .gauge-fg");
-        if (ratingGaugeFg) {
-          ratingGaugeFg.style.stroke = `rgb(${color})`;
-        }
-      }
-
-      const gameDetailsIcons = gameDetails.querySelectorAll(".icon-themed");
-      gameDetailsIcons.forEach(function (icon) {
-        icon.style.color = `rgb(${color})`;
-      });
-    }
-  });
-
-  setupGameDetails();
-}
-
-function setupGameDetails() {
-  const summaries = document.querySelectorAll("summary");
-  summaries.forEach(function (elem) {
-    function conditionalClose(event) {
-      closeAllDetails();
-      if (!elem.parentElement.hasAttribute("open")) {
-        const gameDetails = elem.parentElement.querySelector(".game-details");
-        if (gameDetails) {
-          gameDetails.focus();
-          requestAnimationFrame(() => {
-            positionPopupInViewport(gameDetails, elem, event);
-          });
-        }
-      }
-    }
-    elem.addEventListener("click", conditionalClose);
-  });
-
-  const gameDetails = document.querySelectorAll(".game-details");
-  gameDetails.forEach(function (elem) {
-    let closeButton = elem.querySelector('.close-button');
-
-    function closeDetails(event) {
-      elem.parentElement.removeAttribute("open");
-      event.stopPropagation();
-    }
-
-    if (closeButton) {
-      closeButton.addEventListener("click", closeDetails);
-      closeButton.addEventListener("keypress", closeDetails);
-    }
-
-    elem.addEventListener("click", function (event) {
-      event.stopPropagation();
-    });
-  });
-
-}
-
-function closeAllDetails() {
-  const openDetails = document.querySelectorAll("details[open]");
-  openDetails.forEach(function (elem) {
-    elem.removeAttribute("open");
-  });
-}
-
-function closeAll(event) {
-  closeAllDetails();
-}
-
-document.addEventListener("click", closeAll);
 
 function init(settings) {
   console.log('Initializing GameCache SQLite app...');
