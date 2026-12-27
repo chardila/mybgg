@@ -11,6 +11,7 @@ sys.path.insert(0, str(script_dir))
 from gamecache.downloader import Downloader  # noqa: E402
 from gamecache.sqlite_indexer import SqliteIndexer  # noqa: E402
 from gamecache.github_integration import setup_github_integration  # noqa: E402
+from gamecache.snapshot import same_collection  # noqa: E402
 from gamecache.config import parse_config_file, create_nested_config  # noqa: E402
 from setup_logging import setup_logging  # noqa: E402
 
@@ -71,8 +72,12 @@ def main(args):
             snapshot_tag = SETTINGS["github"].get("snapshot_tag", "database")
             asset_name = SETTINGS["github"].get("snapshot_asset", "gamecache.sqlite.gz")
 
-            download_url = github_manager.upload_snapshot(gzip_path, snapshot_tag, asset_name)
-            print(f"Successfully uploaded to GitHub: {download_url}")
+            published = github_manager.download_snapshot(snapshot_tag, asset_name)
+            if same_collection(published, Path(gzip_path).read_bytes()):
+                print("No changes in the collection, skipping upload.")
+            else:
+                download_url = github_manager.upload_snapshot(gzip_path, snapshot_tag, asset_name)
+                print(f"Successfully uploaded to GitHub: {download_url}")
 
         except Exception as e:
             print(f"Error uploading to GitHub: {e}")

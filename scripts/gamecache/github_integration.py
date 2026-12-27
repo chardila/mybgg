@@ -6,7 +6,7 @@ import logging
 import getpass
 from pathlib import Path
 from typing import Optional, Dict, Any
-from .http_client import make_json_request, make_form_post
+from .http_client import make_json_request, make_form_post, make_http_request
 
 
 logger = logging.getLogger(__name__)
@@ -363,6 +363,18 @@ class GitHubReleaseManager:
         download_url = f"https://github.com/{self.repo}/releases/latest/download/{asset_name}"
         logger.info(f"Upload successful! Download URL: {download_url}")
         return download_url
+
+    def download_snapshot(self, tag: str, asset_name: str) -> Optional[bytes]:
+        """Return the published asset, or None if it can't be fetched for any reason."""
+        try:
+            url = f"{self.base_url}/repos/{self.repo}/releases/tags/{tag}"
+            release = _make_http_request(url, headers=self.headers, timeout=10) or {}
+            for asset in release.get('assets', []):
+                if asset['name'] == asset_name:
+                    return make_http_request(asset['browser_download_url'])
+        except Exception as e:
+            logger.warning(f"Could not download the published {asset_name}: {e}")
+        return None
 
     def _find_or_create_release(self, tag: str) -> Dict[str, Any]:
         """Find existing release or create a new one."""
