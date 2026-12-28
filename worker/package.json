@@ -13,7 +13,7 @@
     "wrangler": "4.173.1"
   },
   "dependencies": {
-    "fast-xml-parser": "^5.12.1"
+    "fast-xml-parser": "^5.12.2"
   },
   "overrides": {
     "undici": "^7.30.1",
